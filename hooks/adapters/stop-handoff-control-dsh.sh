@@ -33,10 +33,20 @@ HANDOFF_CTL_HOME="${HANDOFF_CTL_HOME:-$HOME/.claude/handoff-control}"
 # shellcheck source=../lib/stop-optout.sh
 . "$HOOK_DIR/lib/stop-optout.sh" 2>/dev/null || true
 
-INPUT=$(cat) || exit 0
-SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null) || exit 0
-[ -n "$SID" ] || exit 0
-case "$SID" in *[!A-Za-z0-9-]*) exit 0 ;; esac
+# Fail-open stays silent about the verdict, not about itself: an early exit writes one line with the
+# reason, so a controller that stopped judging is found in the log instead of an investigation
+# (2026-11-28: five hours of unaudited turns from an exit nobody could see).
+DISPATCH_LOG="${STOP_DISPATCH_LOG:-$HANDOFF_CTL_HOME/stop-dispatch.log}"
+dispatch() {  # <reason>
+  mkdir -p "$(dirname "$DISPATCH_LOG")" 2>/dev/null
+  printf '%s %s rc=%s sid=%s\n' "$(date +%Y-%m-%dT%H:%M:%S)" stop-handoff-control-dsh \
+    "$1" "${SID:-}" >>"$DISPATCH_LOG" 2>/dev/null || true
+}
+
+INPUT=$(cat) || { dispatch no-input; exit 0; }
+SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null) || { dispatch no-jq; exit 0; }
+[ -n "$SID" ] || { dispatch no-session-id; exit 0; }
+case "$SID" in *[!A-Za-z0-9-]*) dispatch bad-session-id; exit 0 ;; esac
 HOOK="${HANDOFF_CTL_HOOK:-$HOOK_DIR/stop-handoff-control.sh}"
 SESSIONS="${HANDOFF_DSH_SESSIONS:-${DSH_HOME:-$HOME/.dsh}/sessions}"
 ENV_FILE="${HANDOFF_CTL_ENV_FILE:-$HANDOFF_CTL_HOME/env}"
@@ -56,12 +66,17 @@ fi
 
 SESSION_FILE="${HANDOFF_DSH_SESSION_FILE:-}"
 if [ -z "$SESSION_FILE" ]; then
-  for f in "$SESSIONS"/*/"$SID"/session.v4.jsonl.zstd \
-           "$SESSIONS"/*/"session-$SID"/session.v4.jsonl.zstd; do
-    [ -f "$f" ] && { SESSION_FILE="$f"; break; }
+  # The id form depends on when the session was created (`<uuid>` or `session-<uuid>`), while the
+  # journal directory may keep the other form — every spelling is probed before giving up.
+  for id in "$SID" "${SID#session-}" "session-${SID#session-}"; do
+    found=""
+    for f in "$SESSIONS"/*/"$id"/session.v4.jsonl.zstd; do
+      [ -f "$f" ] && { found="$f"; break; }
+    done
+    [ -n "$found" ] && { SESSION_FILE="$found"; break; }
   done
 fi
-[ -n "$SESSION_FILE" ] && [ -f "$SESSION_FILE" ] || exit 0
+[ -n "$SESSION_FILE" ] && [ -f "$SESSION_FILE" ] || { dispatch no-journal; exit 0; }
 
 TMP="$(mktemp)" || exit 0
 # Empty until built: the trap removes the files on early exits too (unbound under set -u otherwise).
@@ -90,7 +105,13 @@ snapshot() {
   case "$HEAD" in *subagent*) return 2 ;; esac
   return 0
 }
-snapshot || exit 0
+# rc 2 is a subagent journal: its final is a report to the parent, not a handover — skip in silence.
+snapshot
+case "$?" in
+  0) ;;
+  2) exit 0 ;;
+  *) dispatch journal-unreadable; exit 0 ;;
+esac
 
 # Goal round: the LAST message that produced the request decides. A human steer and a user-stop
 # (cancellation) reset the round: the judge judges the human's turn, not the autonomous round.

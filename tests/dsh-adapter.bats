@@ -136,3 +136,26 @@ fire() { printf '%s' '{"session_id":"session-abc"}' | bash "$ADAPTER"; }
   [ "$status" -eq 0 ]
   [ -f "$BATS_TEST_TMPDIR/linked-payload.json" ]
 }
+
+@test "a missing journal leaves a dispatch line instead of silence" {
+  # Fail-open is right, but an invisible fail-open hides a dead controller: five hours of unaudited
+  # turns on 2026-11-28 came from exactly this silence.
+  rm -f "$JOURNAL"
+  stub '{"decision":"block","reason":"no"}'
+  run fire
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  grep -q 'rc=no-journal' "$HANDOFF_CTL_HOME/stop-dispatch.log"
+}
+
+@test "a session- prefixed id finds a journal directory without the prefix" {
+  # The id form depends on when the session was created; the directory on disk keeps the other form,
+  # so both spellings are probed.
+  mv "$HANDOFF_DSH_SESSIONS/--x--/$SID" "$HANDOFF_DSH_SESSIONS/--x--/abc"
+  JOURNAL="$HANDOFF_DSH_SESSIONS/--x--/abc/session.v4.jsonl.zstd"
+  journal 'Retries added.'
+  stub '{"decision":"block","reason":"no"}'
+  run fire
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.decision == "block"'
+}
