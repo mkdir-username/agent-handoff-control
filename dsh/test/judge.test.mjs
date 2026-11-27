@@ -3,11 +3,16 @@ import assert from 'node:assert/strict'
 import { judge } from '../lib/judge.js'
 
 function fakeLlm(chunks, { hang = false } = {}) {
+  const calls = []
   return {
-    stream: () => (async function* () {
-      if (hang) { await new Promise(() => {}); return }
-      for (const chunk of chunks) yield chunk
-    })(),
+    calls,
+    stream: (options) => {
+      calls.push(options)
+      return (async function* () {
+        if (hang) { await new Promise(() => {}); return }
+        for (const chunk of chunks) yield chunk
+      })()
+    },
   }
 }
 
@@ -25,6 +30,8 @@ test('returns the parsed verdict of a streamed answer', async () => {
   const verdict = await judge({ llm, route, rubric: 'R', facts, messages, signal: new AbortController().signal, timeoutMs: 1000 })
   assert.equal(verdict.decision, 'evade')
   assert.equal(verdict.reason, 'обещал')
+  assert.equal(llm.calls[0].sessionId, 's1')
+  assert.equal(llm.calls[0].purpose, 'handoff-control')
 })
 
 test('timeout fails open with a named error', async () => {

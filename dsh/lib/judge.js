@@ -6,7 +6,9 @@ export async function readText(stream) {
   for await (const chunk of stream) {
     if (chunk.type === 'text-delta') text += chunk.text
     if (chunk.type === 'finish' && chunk.reason?.kind !== 'stop') {
-      throw new Error(`handoff-control: judge ended with ${chunk.reason?.kind}`)
+      const failure = chunk.reason?.failure
+      const detail = failure?.message ? `: ${failure.message}` : ''
+      throw new Error(`handoff-control: judge ended with ${chunk.reason?.kind}${detail}`)
     }
   }
   return text
@@ -33,6 +35,8 @@ export async function judge({ llm, route, rubric, facts, messages, signal, timeo
       ],
       temperature: 0,
       purpose: 'handoff-control',
+      // Адаптеры маршрутизируют вспомогательный вызов по сессии: OpenCode Go без неё отвечает 400 MissingSessionID.
+      sessionId: facts.sessionId || undefined,
       signal: composite,
     })
     return parseVerdict(await Promise.race([readText(stream), deadline]))
