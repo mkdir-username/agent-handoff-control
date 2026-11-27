@@ -208,6 +208,23 @@ Mount it in your DSH profile:
   next Stop.
 - **Restart** DSH after mounting the hook.
 
+### Native plugin (`dsh/`)
+
+`dsh/` is the controller as a DSH plugin bundle: it listens on `agent/turn-stopping`, takes the final
+answer and the model route from the live session, judges with `ctx.llm`, and in `enforce` mode steers
+the agent back with a per-turn cap. The rules are a rubric file, so no personal or corporate rules live
+in the package.
+
+```bash
+dsh plugin --profile <profile> add <repo>/dsh
+```
+
+It mounts with `mode: off` (the judge spends tokens and holds the turn open), `off → advise → enforce`.
+A TUI built from a fork that re-exports the plugin as `./handoff-control` mounts the row with no
+separate install: that is how "out of the box" is delivered without putting controller code into the
+TUI sources. The bash path above stays — for Claude Code, and here in my own DSH, where it carries the
+corporate overlay and the turn-fact detectors the native plugin does not have yet.
+
 ---
 
 ## My setup, as it runs
