@@ -364,6 +364,10 @@ HANDOFF_CTL_LIVE=1 HANDOFF_CTL_LIVE_KEY="$OPENCODE_API_KEY" \
   bats tests/stop-handoff-control.bats -f 'live judge'
 ```
 
+`tests/check-frag.py` is the development tool used when this package is re-synced with the private
+hook tree it came from: it compares a translated line range with its source and fails on any code
+change that is not a comment or a string. Covered by `tests/check-frag.bats`.
+
 ## License
 
 MIT
