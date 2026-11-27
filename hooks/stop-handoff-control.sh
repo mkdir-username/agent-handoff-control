@@ -52,6 +52,11 @@ source "$HOOK_DIR/lib/ctx-level.sh" 2>/dev/null || {
   ctx_last_rp_idx() { echo -1; }; ctx_last_notif_idx() { echo -1; }; ctx_last_note_idx() { echo -1; }
   ctx_rp_dir() { :; }; ctx_force_reason() { :; }
 }
+# Optional overlay: a private tree may extend the controller — policy predicates, extra facts — without
+# those rules being published. It is a plain shell file that only defines functions; without it the
+# controller behaves exactly as the package ships.
+OVERLAY="${HANDOFF_CTL_OVERLAY:-$HANDOFF_CTL_HOME/overlay.sh}"
+[ -r "$OVERLAY" ] && . "$OVERLAY" 2>/dev/null
 SID0=$(echo "$INPUT" | jq -r '.session_id // "default"' 2>/dev/null)
 CONTINUED=0; CASCADE=0; FOREIGN=0; CASCADE_FROM=""
 # The last turn boundary is <task-notification>, not "Stop hook feedback" and not a human message.

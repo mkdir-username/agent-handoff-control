@@ -151,6 +151,9 @@ Guards:
   and `Rollback:` lines makes "Ok / not ok?" a legitimate question.
 - **Deletions** — a push that demands deleting something always carries a spike-first protocol.
   It never becomes an obligation.
+- **Private overlay** — rules you do not publish stay in a shell file the hook sources when present
+  (`HANDOFF_CTL_OVERLAY`). The documented hook is `policy_ban_remote_write`: a demand that a standing
+  policy forbids never becomes a hint, a block or an obligation.
 
 </details>
 
@@ -323,6 +326,7 @@ raise `HANDOFF_CTL_THRESHOLD` if that is too eager for you.
 | `HANDOFF_CTL_RUBRIC_DIR` | `<install>/rubrics` | Directory with the two rubrics |
 | `HANDOFF_CTL_RUBRIC` · `HANDOFF_CTL_OBLIGATION_RUBRIC` | files in the rubric dir | Override one rubric |
 | `HANDOFF_CTL_CMD` | — | Replace the judge with a command (tests, custom transports) |
+| `HANDOFF_CTL_OVERLAY` | `$HANDOFF_CTL_HOME/overlay.sh` | Optional shell file with private functions (for example a `policy_ban_remote_write` predicate); absent — the package behaves as shipped |
 | `HANDOFF_CTL_DOWN_FILE` | `$HANDOFF_CTL_HOME/state/ctl-down` | Consecutive-failure counter |
 | `HANDOFF_CTL_NOTIFY` | `1` | `0` mutes every notification |
 | `HANDOFF_CTL_NOTIFY_SOUND` | `Sosumi` | System sound for HANDOFF, played 3 times |

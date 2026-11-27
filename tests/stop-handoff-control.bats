@@ -1018,3 +1018,22 @@ sent() { for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$BATS_TEST_TMPDIR/n.txt" ] && b
   grep -q 'START-OF-WALL-abc123' "$BATS_TEST_TMPDIR/body.json"
   grep -q 'END-OF-WALL-abc123' "$BATS_TEST_TMPDIR/body.json"
 }
+
+# ── optional private overlay ───────────────────────────────────────────────────────────────
+
+@test "overlay: a policy predicate from the private tree lifts a forbidden demand" {
+  cat > "$BATS_TEST_TMPDIR/overlay.sh" <<'OV'
+policy_ban_remote_write() { return 0; }
+OV
+  export HANDOFF_CTL_OVERLAY="$BATS_TEST_TMPDIR/overlay.sh"
+  mkcontrol "$(verdict MISSED_ACTION 0.95 'did not push the branch' 'Push the branch and open the PR')"
+  run run_hook 'Prepared the branch; pushing is up to you.'
+  [[ "$output" != *decision* ]]
+  grep -q '"skipped":"policy-ban"' "$HANDOFF_CTL_LOG"
+}
+
+@test "overlay: without it the same demand blocks" {
+  mkcontrol "$(verdict MISSED_ACTION 0.95 'did not push the branch' 'Push the branch and open the PR')"
+  run run_hook 'Prepared the branch; pushing is up to you.'
+  echo "$output" | jq -e '.decision == "block"'
+}
