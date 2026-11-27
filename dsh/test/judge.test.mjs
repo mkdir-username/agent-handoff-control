@@ -51,13 +51,30 @@ test('aborted turn fails open', async () => {
   )
 })
 
+test('an abort listener does not accumulate across calls', async () => {
+  const { getEventListeners } = await import('node:events')
+  const controller = new AbortController()
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await judge({
+      llm: fakeLlm([{ type: 'text-delta', index: 0, text: '{"decision":"ok"}' }, { type: 'finish', reason: { kind: 'stop' } }]),
+      route,
+      rubric: 'R',
+      facts,
+      messages,
+      signal: controller.signal,
+      timeoutMs: 1000,
+    })
+  }
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+})
+
 test('a non-stop finish is an error, not a verdict', async () => {
   const llm = fakeLlm([
     { type: 'text-delta', index: 0, text: '{"decision":"ok"}' },
-    { type: 'finish', reason: { kind: 'length' } },
+    { type: 'finish', reason: { kind: 'max-tokens' } },
   ])
   await assert.rejects(
     judge({ llm, route, rubric: 'R', facts, messages, signal: new AbortController().signal, timeoutMs: 1000 }),
-    /judge ended with length/,
+    /judge ended with max-tokens/,
   )
 })

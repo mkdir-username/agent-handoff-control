@@ -41,3 +41,14 @@ test('an injected catalog is not mistaken for the request', () => {
   assert.match(text, /почини сборку/)
   assert.doesNotMatch(text, /какие тут термины/)
 })
+
+test('the request is the latest turn, not the first one', () => {
+  const text = renderTurn({ final: 'сделал', sessionId: 's1' }, [
+    { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'ЗАДАЧА-ПЕРВАЯ' }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'готово' }] },
+    { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'ЗАДАЧА-ВТОРАЯ' }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'сделал' }] },
+  ])
+  assert.match(text, /ЗАДАЧА-ВТОРАЯ/)
+  assert.doesNotMatch(text, /ЗАДАЧА-ПЕРВАЯ/)
+})

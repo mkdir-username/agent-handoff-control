@@ -16,7 +16,7 @@ function pickRequest(messages) {
 }
 
 export function renderTurn(facts, messages) {
-  const request = textOf(pickRequest([...messages].reverse()))
+  const request = textOf(pickRequest(messages))
   // Хвост, а не начало: harness добавляет инструкции перед запросом, задача — в конце.
   const tail = request.length > LIMIT / 2 ? `…${request.slice(-LIMIT / 2)}` : request
   return [

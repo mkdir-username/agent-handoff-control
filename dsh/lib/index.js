@@ -104,8 +104,9 @@ export function apply(ctx, raw = {}) {
         kind: verdict.kind,
       })
       const steered = blocks.get(facts.sessionId)
+      if (steered && steered.turn !== turn) blocks.delete(facts.sessionId)
       const used = steered?.turn === turn ? steered.count : 0
-      if (verdict.decision === 'evade' && used < config.maxBlocks && !signal.aborted) {
+      if (shouldSteer(verdict, used, config, signal)) {
         agent.steer(createUserMessage({
           content: [{ type: 'text', text: `Continue the work: ${verdict.reason || 'the requested work is not closed yet'}` }],
           source: { kind: 'handoff-control' },
@@ -121,4 +122,8 @@ export function apply(ctx, raw = {}) {
       })
     }
   })
+}
+
+export function shouldSteer(verdict, used, config, signal) {
+  return verdict?.decision === 'evade' && used < config.maxBlocks && !signal?.aborted
 }

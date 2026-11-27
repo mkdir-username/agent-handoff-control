@@ -20,9 +20,12 @@ export async function judge({ llm, route, rubric, facts, messages, signal, timeo
   const composite = AbortSignal.any([signal, timeout])
   // Срок держит свой таймер: адаптер может не уважать signal, а ход ждёт этот слушатель.
   let timer
+  let fail
+  const onAbort = () => fail(new Error('handoff-control: judge aborted'))
   const deadline = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('handoff-control: judge timed out')), timeoutMs)
-    signal.addEventListener('abort', () => reject(new Error('handoff-control: judge aborted')), { once: true })
+    fail = reject
+    timer = setTimeout(() => fail(new Error('handoff-control: judge timed out')), timeoutMs)
+    signal.addEventListener('abort', onAbort, { once: true })
   })
   deadline.catch(() => {})
   try {
@@ -42,5 +45,6 @@ export async function judge({ llm, route, rubric, facts, messages, signal, timeo
     return parseVerdict(await Promise.race([readText(stream), deadline]))
   } finally {
     clearTimeout(timer)
+    signal.removeEventListener('abort', onAbort)
   }
 }

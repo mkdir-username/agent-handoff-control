@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
@@ -76,4 +76,18 @@ test('an unwritable verdict path never breaks the turn', async () => {
   const { agent, steered } = agentWithFinal('не могу сейчас')
   await stop(ctx, { agent, turn: 1, signal: new AbortController().signal })
   assert.equal(steered.length, 1)
+})
+
+test('an already aborted turn writes nothing and calls no judge', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'hc-'))
+  let called = false
+  const ctx = fakeCtx({ llm: { stream: () => { called = true; return streamOf('{"decision":"evade"}') } } })
+  apply(ctx, { mode: 'enforce', home })
+  const controller = new AbortController()
+  controller.abort()
+  const { agent, steered } = agentWithFinal('не могу сейчас')
+  await stop(ctx, { agent, turn: 1, signal: controller.signal })
+  assert.equal(called, false)
+  await assert.rejects(readFile(join(home, 'verdicts.jsonl')), { code: 'ENOENT' })
+  assert.deepEqual(steered, [])
 })
