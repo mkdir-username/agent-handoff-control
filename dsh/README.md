@@ -36,7 +36,9 @@ In the plugin profile:
 dsh plugin --profile <profile> add <path-to-repo>/dsh
 ```
 
-The package ships a bundle patch, so the row appears in the profile by itself with `mode: off`.
+`dsh plugin` shells out to `pnpm`, so it has to be on `PATH` (a version-manager bin directory
+counts: `PATH=<nvm-version>/bin:$PATH dsh plugin …`). The package ships a bundle patch, so the row
+appears in the profile by itself with `mode: off`.
 Enable it in the plugin row config (or the Plugins screen):
 
 ```yaml
