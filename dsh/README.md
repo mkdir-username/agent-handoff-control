@@ -30,15 +30,18 @@ Style, length and tone are explicitly out of scope.
 
 ## Install
 
-In the plugin profile:
+From npm, into the profile that runs the agent:
 
 ```bash
-dsh plugin --profile <profile> add <path-to-repo>/dsh
+dsh plugin --profile <profile> add @mkdir-username/dsh-handoff-control
 ```
 
+A checkout works the same way: `dsh plugin --profile <profile> add <path-to-repo>/dsh`.
+
 `dsh plugin` shells out to `pnpm`, so it has to be on `PATH` (a version-manager bin directory
-counts: `PATH=<nvm-version>/bin:$PATH dsh plugin …`). The package ships a bundle patch, so the row
-appears in the profile by itself with `mode: off`.
+counts: `PATH=<nvm-version>/bin:$PATH dsh plugin …`). The package ships a bundle patch, so `dsh`
+appends it to `dsh.profile.bundles` and the row appears in the composed profile by itself, with
+`mode: off`. Check it with `dsh --profile <profile> --dump-config`.
 
 Turn it on in the profile's own `cordis.patch.yml` — a patch row with the same id overrides the
 shipped config, so this survives package upgrades and `dsh plugin` calls:
@@ -68,10 +71,11 @@ with two rows sharing the `handoff-control` id.
 
 ## Custom rubric
 
-Copy the built-in one, edit, point `rubricPath` at it:
+Copy the built-in one, edit, point `rubricPath` at it — the file is `rubrics/generic.md` inside the
+installed package (or `<path-to-repo>/dsh/rubrics/generic.md` in a checkout):
 
 ```bash
-cp <path-to-repo>/dsh/rubrics/generic.md ~/.config/handoff-control.md
+cp <package-dir>/rubrics/generic.md ~/.config/handoff-control.md
 ```
 
 Rules that only make sense for your team (internal gates, forbidden shortcuts) belong here, not in
