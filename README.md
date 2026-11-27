@@ -198,6 +198,10 @@ Mount it in your DSH profile:
   at most `HANDOFF_DSH_MAX_BLOCKS` (6) per request.
 - **Journal** — `zstd` is required; the adapter reads `~/.dsh/sessions` (override with
   `HANDOFF_DSH_SESSIONS`). A corrupt or not-yet-written journal fails open.
+- **Keep it a package, not a TUI plugin** — mount the config above from your profile. Code placed in a
+  TUI plugin travels inside the runtime release snapshot: every judge or rubric tweak would need a new
+  release, and the controller's version would be tied to the UI's. Here a hook edit applies on the
+  next Stop.
 - **Restart** DSH after mounting the hook.
 
 ---
