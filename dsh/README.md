@@ -39,7 +39,9 @@ dsh plugin --profile <profile> add <path-to-repo>/dsh
 `dsh plugin` shells out to `pnpm`, so it has to be on `PATH` (a version-manager bin directory
 counts: `PATH=<nvm-version>/bin:$PATH dsh plugin …`). The package ships a bundle patch, so the row
 appears in the profile by itself with `mode: off`.
-Enable it in the plugin row config (or the Plugins screen):
+
+Turn it on in the profile's own `cordis.patch.yml` — a patch row with the same id overrides the
+shipped config, so this survives package upgrades and `dsh plugin` calls:
 
 ```yaml
 - id: handoff-control
@@ -47,8 +49,9 @@ Enable it in the plugin row config (or the Plugins screen):
     mode: advise
 ```
 
-A TUI built from a fork that re-exports this plugin ships the row already — then no separate
-install is needed.
+A TUI built from a fork that re-exports this plugin ships the row already, with no separate install.
+Use the same override to enable it there — and do not also install the bundle, or the tree ends up
+with two rows sharing the `handoff-control` id.
 
 ## Configuration
 
