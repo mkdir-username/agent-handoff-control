@@ -13,10 +13,15 @@ HANDOFF_CTL_HOME="${HANDOFF_CTL_HOME:-$HOME/.claude/handoff-control}"
 need_secret() {
   local name="$1" file line value
   [ -n "${!name:-}" ] && return 0
-  file="${ENV_SECRETS_FILE:-$HANDOFF_CTL_HOME/env}"
-  [ -r "$file" ] || return 1
-  line=$(command grep -m1 -E "^[[:space:]]*(export[[:space:]]+)?${name}=" "$file" 2>/dev/null) || return 1
-  value=$( set +u; eval "$line" >/dev/null 2>&1; eval "printf '%s' \"\${$name:-}\"" 2>/dev/null ) || return 1
-  [ -n "$value" ] || return 1
-  export "$name=$value"
+  # The shell's own key file first (the live convention), then the package env file. Both are tried
+  # by name, not "first readable": a home file without this key must not hide the package one.
+  for file in "${ENV_SECRETS_FILE:-$HOME/.env_secrets}" "$HOME/.env_secrets" "$HANDOFF_CTL_HOME/env"; do
+    [ -r "$file" ] || continue
+    line=$(command grep -m1 -E "^[[:space:]]*(export[[:space:]]+)?${name}=" "$file" 2>/dev/null) || continue
+    value=$( set +u; eval "$line" >/dev/null 2>&1; eval "printf '%s' \"\${$name:-}\"" 2>/dev/null ) || continue
+    [ -n "$value" ] || continue
+    export "$name=$value"
+    return 0
+  done
+  return 1
 }

@@ -194,9 +194,10 @@ Mount it in your DSH profile:
     configPath: /Users/you/.dsh/agent-handoff-control.json
 ```
 
-- **Key** — DSH strips `KEY`/`TOKEN`/`SECRET` variables from child processes. Put the judge key in
-  `~/.claude/handoff-control/env` (`chmod 600`, `KEY=VALUE` per line) or point
-  `HANDOFF_CTL_ENV_FILE` at your own file.
+- **Key** — DSH strips `KEY`/`TOKEN`/`SECRET` variables from child processes, so the hook reads the key
+  itself: `~/.env_secrets` (same file your shell loads), then `~/.claude/handoff-control/env`
+  (`chmod 600`, `KEY=VALUE` or `export KEY=VALUE`). `ENV_SECRETS_FILE` / `HANDOFF_CTL_ENV_FILE`
+  point at another file.
 - **Returns** — DSH always sends `stop_hook_active=false`, so the adapter counts returns itself:
   at most `HANDOFF_DSH_MAX_BLOCKS` (6) per request.
 - **Journal** — `zstd` is required; the adapter reads `~/.dsh/sessions` (override with

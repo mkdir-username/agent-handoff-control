@@ -1037,3 +1037,16 @@ OV
   run run_hook 'Prepared the branch; pushing is up to you.'
   echo "$output" | jq -e '.decision == "block"'
 }
+
+@test "the judge key is resolved from the secrets file after the hook started (DSH strips KEY vars)" {
+  export HOME="$BATS_TEST_TMPDIR/home"
+  mkdir -p "$HOME"
+  export ENV_SECRETS_FILE="$BATS_TEST_TMPDIR/secrets"
+  printf 'export OPENCODE_API_KEY=sk-from-file\n' > "$ENV_SECRETS_FILE"
+  unset HANDOFF_CTL_API_KEY DEEPSEEK_API_KEY OPENCODE_API_KEY
+  export HANDOFF_CTL_WIRE=openai \
+    HANDOFF_CTL_API_URL=https://opencode.ai/inference/go/v1/chat/completions
+  mkWire '{"choices":[{"message":{"content":"{\"verdict\":\"MISSED_ACTION\",\"confidence\":0.95,\"why\":\"w\",\"action\":\"a\"}"}}]}'
+  run run_hook 'Prepared the branch.'
+  grep -q 'Bearer sk-from-file' "$BATS_TEST_TMPDIR/curl.args"
+}

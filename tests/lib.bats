@@ -47,3 +47,20 @@ setup() {
   [ "$(long_wait_seconds 'sleep 5; sleep 30')" = 30 ]
   [ "$(long_wait_seconds 'timeout 40 curl x')" = 0 ]
 }
+
+@test "need_secret falls back to ~/.env_secrets, then to the package env file" {
+  H="$BATS_TEST_TMPDIR/fakehome"
+  mkdir -p "$H" "$BATS_TEST_TMPDIR/pkg" "$BATS_TEST_TMPDIR/empty"
+  printf 'export FROM_HOME_SECRETS=one\n' > "$H/.env_secrets"
+  printf 'export FROM_PKG_ENV=two\n' > "$BATS_TEST_TMPDIR/pkg/env"
+  cat > "$BATS_TEST_TMPDIR/probe.sh" <<SH
+. "$LIB/secrets.sh"
+need_secret FROM_HOME_SECRETS; printf 'a=%s\\n' "\${FROM_HOME_SECRETS:-none}"
+need_secret FROM_PKG_ENV; printf 'b=%s\\n' "\${FROM_PKG_ENV:-none}"
+SH
+  run env HOME="$H" HANDOFF_CTL_HOME="$BATS_TEST_TMPDIR/empty" bash "$BATS_TEST_TMPDIR/probe.sh"
+  [[ "$output" == *"a=one"* ]]
+  [[ "$output" == *"b=none"* ]]
+  run env HOME="$H" HANDOFF_CTL_HOME="$BATS_TEST_TMPDIR/pkg" bash -c '. "'"$LIB"'/secrets.sh"; need_secret FROM_PKG_ENV; echo "b=${FROM_PKG_ENV:-none}"' 2>/dev/null
+  [[ "$output" == *"b=two"* ]]
+}

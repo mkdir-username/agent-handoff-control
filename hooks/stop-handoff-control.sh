@@ -206,9 +206,12 @@ ask_controller() {
     if command -v timeout >/dev/null; then timeout "$m" "$HANDOFF_CTL_CMD"; else "$HANDOFF_CTL_CMD"; fi
     return
   fi
-  # Under DSH the key does not reach the hook: the harness strips names containing KEY for children.
-  need_secret OPENCODE_API_KEY || true
+  # Under DSH the key does not reach the hook: the harness strips names containing KEY for children,
+  # so the key is resolved here, after the secrets helper loaded, and the resolved value wins.
   need_secret HANDOFF_CTL_API_KEY || true
+  need_secret DEEPSEEK_API_KEY || true
+  need_secret OPENCODE_API_KEY || true
+  API_KEY="${HANDOFF_CTL_API_KEY:-${DEEPSEEK_API_KEY:-${OPENCODE_API_KEY:-$API_KEY}}}"
   [ -n "$API_KEY" ] || return 1
   # x-opencode-session is mandatory: without it the gateway answers 400 MissingSessionID.
   if [ "$WIRE" = "openai" ]; then
