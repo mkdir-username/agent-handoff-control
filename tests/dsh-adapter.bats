@@ -159,3 +159,21 @@ fire() { printf '%s' '{"session_id":"session-abc"}' | bash "$ADAPTER"; }
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.decision == "block"'
 }
+
+@test "a failing judge leaves a dispatch line" {
+  journal 'Done.'
+  printf '#!/bin/sh\nexit 3\n' > "$BATS_TEST_TMPDIR/hook-fail"
+  chmod +x "$BATS_TEST_TMPDIR/hook-fail"
+  export HANDOFF_CTL_HOOK="$BATS_TEST_TMPDIR/hook-fail"
+  run fire
+  [ "$status" -eq 0 ]
+  grep -q 'rc=judge-failed' "$HANDOFF_CTL_HOME/stop-dispatch.log"
+}
+
+@test "an empty final leaves a dispatch line" {
+  journal ''
+  stub '{"decision":"block","reason":"no"}'
+  run fire
+  [ "$status" -eq 0 ]
+  grep -q 'rc=no-final' "$HANDOFF_CTL_HOME/stop-dispatch.log"
+}

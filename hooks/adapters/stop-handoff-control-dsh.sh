@@ -78,12 +78,12 @@ if [ -z "$SESSION_FILE" ]; then
 fi
 [ -n "$SESSION_FILE" ] && [ -f "$SESSION_FILE" ] || { dispatch no-journal; exit 0; }
 
-TMP="$(mktemp)" || exit 0
+TMP="$(mktemp)" || { dispatch no-temp; exit 0; }
 # Empty until built: the trap removes the files on early exits too (unbound under set -u otherwise).
 TR_FILE=""
 FINAL_FILE=""
 trap 'rm -f "$TMP"; [ -z "$FINAL_FILE" ] || rm -f "$FINAL_FILE"; [ -z "$TR_FILE" ] || rm -f "$TR_FILE"' EXIT
-FINAL_FILE="$(mktemp)" || exit 0
+FINAL_FILE="$(mktemp)" || { dispatch no-temp; exit 0; }
 # Journal snapshot: the file is appended by a compressed stream, so the same call at different moments
 # gives different tails.
 snapshot() {
@@ -152,7 +152,7 @@ last_final() {
       | select(.x != "") ] | last // {} | .x // ""' "$TMP" 2>/dev/null
 }
 FINAL=$(last_final)
-[ -n "$FINAL" ] || exit 0
+[ -n "$FINAL" ] || { dispatch no-final; exit 0; }
 
 # At Stop the journal tail is sometimes still in the compressor: a turn with real work and a report
 # was judged by the previous step's ⏵ line (2026-11-06, MISSED_ACTION on a finished handover). A
@@ -187,7 +187,7 @@ fi
 mkdir -p "$PROMPTS_DIR" 2>/dev/null || true
 { printf '%s' "$PROMPT" > "$PROMPTS_DIR/$SID.last-prompt"; } 2>/dev/null || true
 
-printf '%s' "$FINAL" > "$FINAL_FILE" || exit 0
+printf '%s' "$FINAL" > "$FINAL_FILE" || { dispatch no-temp; exit 0; }
 
 # Claude shape of the journal: the judge and its helpers read type=user/assistant and tool_use.
 build_transcript() {
@@ -247,7 +247,7 @@ build_transcript() {
 build_transcript || TR_FILE=""
 
 PAYLOAD=$(printf '%s' "$INPUT" | jq -c --rawfile final "$FINAL_FILE" --arg tr "$TR_FILE" \
-  '. + {last_assistant_message:$final, transcript_path:$tr, stop_hook_active:false}' 2>/dev/null) || exit 0
+  '. + {last_assistant_message:$final, transcript_path:$tr, stop_hook_active:false}' 2>/dev/null) || { dispatch no-payload; exit 0; }
 
 # DSH always sends stop_hook_active=false, so the hook's own cascade ceiling never engages: the
 # returns for the current request are counted in the journal (the harness writes them, not a sandbox
@@ -264,7 +264,7 @@ BLOCKS=$(jq -rs '
   | [ $all[($i // 0):][] | select(.type=="agent/inbox/spliced")
       | .data.inserted[]? | select((.source.kind // "")=="hooks-claude-code") ] | length' "$TMP" 2>/dev/null)
 case "$BLOCKS" in ''|*[!0-9]*) BLOCKS=0 ;; esac
-[ "$BLOCKS" -lt "$MAX_BLOCKS" ] || exit 0
+[ "$BLOCKS" -lt "$MAX_BLOCKS" ] || { dispatch max-blocks; exit 0; }
 
 # The controller's banner used to arrive without a transcript: the session name fell back to the
 # account name, there was no tty, and the click looked for a tab with that name and did not find it
@@ -293,7 +293,7 @@ export HANDOFF_CTL_NOTIFY_SID
 # The key is already exported from the env file above, so the judge runs as a plain child process.
 ctl_run() { bash "$HOOK"; }
 
-OUT=$(printf '%s' "$PAYLOAD" | ctl_run 2>/dev/null) || exit 0
+OUT=$(printf '%s' "$PAYLOAD" | ctl_run 2>/dev/null) || { dispatch judge-failed; exit 0; }
 # DSH renders a Stop hook's message as plain text: an OSC 8 link to .handoffrate and ANSI colours only
 # litter the agent's context and hide the verdict word between ESC bytes. If the answer does not parse,
 # it is passed through as is: losing the block is worse than losing the strip.
