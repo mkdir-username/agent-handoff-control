@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { judge } from './judge.js'
 import { appendVerdict, DEFAULT_HOME } from './log.js'
 import { loadRubric } from './rubric.js'
@@ -5,6 +6,18 @@ import { turnFacts } from './turn.js'
 
 export const name = 'handoff-control'
 export const inject = ['llm']
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const nested of Object.values(value)) deepFreeze(nested)
+  }
+  return value
+}
+
+export function createUserMessage(input) {
+  return deepFreeze({ ...structuredClone(input), role: 'user', id: randomUUID() })
+}
 
 export function normalizeConfig(raw = {}) {
   const mode = raw.mode === 'advise' || raw.mode === 'enforce' ? raw.mode : 'off'
@@ -40,6 +53,7 @@ export async function judgeTurn({ ctx, config, agent, facts, signal }) {
 export function apply(ctx, raw = {}) {
   const config = normalizeConfig(raw)
   if (config.mode === 'off') return
+  const blocks = new Map()
   ctx.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
     if (config.mode === 'off' || signal.aborted) return
     const facts = turnFacts(agent)
@@ -80,6 +94,15 @@ export function apply(ctx, raw = {}) {
         reason: verdict.reason,
         kind: verdict.kind,
       })
+      const steered = blocks.get(facts.sessionId)
+      const used = steered?.turn === turn ? steered.count : 0
+      if (verdict.decision === 'evade' && used < config.maxBlocks && !signal.aborted) {
+        agent.steer(createUserMessage({
+          content: [{ type: 'text', text: `Continue the work: ${verdict.reason || 'the requested work is not closed yet'}` }],
+          source: { kind: 'handoff-control' },
+        }))
+        blocks.set(facts.sessionId, { turn, count: used + 1 })
+      }
     } catch (error) {
       await appendVerdict(config.home, {
         ...base,
