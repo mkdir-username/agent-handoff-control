@@ -5,8 +5,8 @@ setup() {
   HOOK="$BATS_TEST_DIRNAME/../hooks/stop-handoff-control.sh"
 }
 
-@test "all three rubrics exist" {
-  [ -s "$R/handoff-control.md" ] && [ -s "$R/obligation.md" ] && [ -s "$R/calibrator.md" ]
+@test "both rubrics exist" {
+  [ -s "$R/handoff-control.md" ] && [ -s "$R/obligation.md" ]
 }
 
 @test "controller rubric names every verdict and the JSON schema" {
@@ -18,10 +18,6 @@ setup() {
 @test "obligation rubric defines ok/reason/impossible" {
   grep -q '"ok":true|false' "$R/obligation.md"
   grep -q '"impossible":' "$R/obligation.md"
-}
-
-@test "calibrator answers yes or no" {
-  grep -q 'yes or no' "$R/calibrator.md"
 }
 
 @test "rubrics contain no Cyrillic" {

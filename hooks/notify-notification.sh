@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Notification hook: Claude Code's own notifications, re-sent with the session title and a click
-# that focuses the session tab in Ghostty. Optional — installed by `./install.sh --notify`.
-# To avoid duplicates, turn off Claude Code's native channel: "preferredNotifChannel":
-# "notifications_disabled" in settings.json. Notification hooks still fire with it.
+# Notification hook: Claude Code's own notifications, re-sent with the tab's title and a click that
+# brings the session's Ghostty tab forward. Optional — installed by `./install.sh --notify`.
+# The native Ghostty channel (OSC 777) is off via preferredNotifChannel=notifications_disabled:
+# a Notification hook is called BEFORE the channel is chosen, so it still fires and there is no
+# second banner. Put the native one back with preferredNotifChannel=ghostty in settings.json.
 set -uo pipefail
 export PATH="${PATH:+$PATH:}/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/session-notify.sh" 2>/dev/null || exit 0
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$HOOK_DIR/lib/session-notify.sh" 2>/dev/null || exit 0
 
 INPUT=$(cat)
 TYPE=$(jq -r '.notification_type // empty' <<<"$INPUT" 2>/dev/null) || exit 0

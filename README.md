@@ -112,12 +112,16 @@ Stop ─▶ stop-handoff-control.sh ─▶ LLM judge (rubric) ─▶ verdict + c
           │                                                │
           │   ≥ 0.90 evasion ────────────────────────────▶ {"decision":"block","reason":…}
           │                                                  the agent runtime continues the same turn
-          │   0.80–0.90, cooldown, background work ───────▶ lesson file
+          │   0.80–0.90 ────────────────────────────────▶ soft hint: one returned turn, no obligation
+          │   cooldown, ceiling, soft tier off ──────────▶ lesson file
           │                                                  └▶ lesson-surface.sh injects it
           │                                                     into the next turn's context
           └── every verdict ─▶ ~/.claude/handoff-control/verdicts.jsonl
 ```
 
+- **Soft tier** — a verdict at 0.80–0.90 is a recommendation, not a directive: the turn comes back
+  once carrying a `HANDOFF CONTROL HINT` block and no obligation. `HANDOFF_CTL_SOFT_TIER=0` makes it
+  a next-turn lesson instead.
 - **One return per chain** — `stop_hook_active` prevents loops.
   The continued turn is judged again and may be returned once more, not more.
 - **Obligations** — a returned MISSED_ACTION leaves an obligation behind.
@@ -234,7 +238,6 @@ Per call, on the bundled fixture corpus (7 cases × 2):
   come from DeepSeek's prompt cache.
 - **Output** — 200–1 700 tokens, mostly thinking before the verdict.
 - **Latency** — adds 2–10 s to the end of the turn, typically 3–4 s.
-- **Calibrator** — evasion verdicts add one tiny call (4 output tokens).
 
 The judge runs once per turn end, plus once for a continuation after a block.
 Multiply by your DeepSeek rate for the price.
@@ -289,7 +292,14 @@ raise `HANDOFF_CTL_THRESHOLD` if that is too eager for you.
 | `HANDOFF_CTL_MAX_TOKENS` | `8000` | Judge output cap; raise it if thinking eats the budget |
 | `HANDOFF_CTL_ANNOUNCE_THRESHOLD` | `0.70` | Confidence needed to return an announced next step |
 | `HANDOFF_CTL_THRESHOLD` | `0.90` | Confidence needed to return the turn |
-| `HANDOFF_CTL_SOFT_THRESHOLD` | `0.80` | Confidence needed for a next-turn lesson |
+| `HANDOFF_CTL_SOFT_THRESHOLD` | `0.80` | Floor of the soft tier |
+| `HANDOFF_CTL_SOFT_TIER` | `1` | `0` turns a 0.80–0.90 verdict into a next-turn lesson instead of a hint |
+| `HANDOFF_CTL_FALSE_COMPLETION_THRESHOLD` | `0.70` | Lower threshold while the task ledger has open items |
+| `HANDOFF_CTL_DEFERRED_THRESHOLD` | `0.70` | Lower threshold for [Deferred] items without a reason |
+| `HANDOFF_CTL_GOAL_DIR` | `$HANDOFF_CTL_HOME/state/goals` | Goal files read for the STATUSLINE GOAL fact |
+| `HANDOFF_CTL_GOAL_ROUND` | — | Goal round, set by the DSH adapter |
+| `HANDOFF_CTL_FACTS` | `tdd` | `all` sends every fact of the turn journal to the judge |
+| `HANDOFF_CTL_INFRA_INDEX` | `$HANDOFF_CTL_HOME/AGENT_INFRA_INDEX.md` | Optional `>` line describing where your own infrastructure lives |
 | `HANDOFF_CTL_DELAYED_THRESHOLD` | `0.70` | Confidence needed for a DELAYED_ANSWER lesson |
 | `HANDOFF_CTL_COOLDOWN` | `600` | Seconds MISSED_ACTION stays a lesson after an "impossible" |
 | `HANDOFF_CTL_OBLIGATION_TTL` | `3600` | Obligation lifetime, seconds |
@@ -306,12 +316,9 @@ raise `HANDOFF_CTL_THRESHOLD` if that is too eager for you.
 | `HANDOFF_CTL_HOOK` | the sibling core hook | Core hook the DSH adapter calls |
 | `HANDOFF_CTL_HOME` | `~/.claude/handoff-control` | State, prompt cache and verdict log |
 | `HANDOFF_CTL_LOG` | `$HANDOFF_CTL_HOME/verdicts.jsonl` | Verdict log |
-| `HANDOFF_CTL_RUBRIC_DIR` | `<install>/rubrics` | Directory with the three rubrics |
-| `HANDOFF_CTL_RUBRIC` · `HANDOFF_CTL_OBLIGATION_RUBRIC` · `HANDOFF_CTL_CALIB_PROMPT` | files in the rubric dir | Override one rubric |
-| `HANDOFF_CTL_CALIB` | `1` | Logprob calibrator on evasion verdicts (logged only, never changes a verdict); `0` turns it off |
-| `HANDOFF_CTL_CALIB_URL` | `https://api.deepseek.com/v1/chat/completions` | OpenAI-compatible endpoint returning `top_logprobs` |
-| `HANDOFF_CTL_CALIB_KEY` · `HANDOFF_CTL_CALIB_MODEL` · `HANDOFF_CTL_CALIB_TIMEOUT` | judge key · judge model · `10` | Calibrator overrides |
-| `HANDOFF_CTL_CMD` · `HANDOFF_CTL_CALIB_CMD` | — | Replace the judge/calibrator with a command (tests, custom transports) |
+| `HANDOFF_CTL_RUBRIC_DIR` | `<install>/rubrics` | Directory with the two rubrics |
+| `HANDOFF_CTL_RUBRIC` · `HANDOFF_CTL_OBLIGATION_RUBRIC` | files in the rubric dir | Override one rubric |
+| `HANDOFF_CTL_CMD` | — | Replace the judge with a command (tests, custom transports) |
 | `HANDOFF_CTL_DOWN_FILE` | `$HANDOFF_CTL_HOME/state/ctl-down` | Consecutive-failure counter |
 | `HANDOFF_CTL_NOTIFY` | `1` | `0` mutes every notification |
 | `HANDOFF_CTL_NOTIFY_SOUND` | `Sosumi` | System sound for HANDOFF, played 3 times |

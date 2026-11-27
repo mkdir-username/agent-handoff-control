@@ -49,7 +49,9 @@ fire() { printf '%s' '{"session_id":"session-abc"}' | bash "$ADAPTER"; }
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.decision == "block"'
   jq -e '.last_assistant_message == "Retries added."' "$BATS_TEST_TMPDIR/payload.json"
-  jq -e '.transcript_path == "" and .stop_hook_active == false' "$BATS_TEST_TMPDIR/payload.json"
+  # DSH sends an empty transcript; the adapter rebuilds it into a temp file, points the hook at it
+  # and removes the file on exit.
+  jq -e '.transcript_path != "" and .stop_hook_active == false' "$BATS_TEST_TMPDIR/payload.json"
   [ "$(cat "$HANDOFF_CTL_HOME/prompts/session-abc.last-prompt")" = "add retries" ]
 }
 

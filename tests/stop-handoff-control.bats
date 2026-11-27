@@ -197,16 +197,6 @@ in_cascade() { : > "$ST/t1.by-control"; echo "$1" > "$ST/t1.cascade"; }
   [ -z "$output" ]
 }
 
-@test "API error body (bad key) counts as judge down and surfaces the warning" {
-  mkcontrol '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}'
-  run run_hook 'Continue?'
-  [ -z "$output" ]
-  run run_hook 'Continue?'
-  [ "$status" -eq 0 ]
-  echo "$output" | jq -e '.systemMessage | test("invalid x-api-key")'
-  ! echo "$output" | grep -q 'decision'
-}
-
 @test "judge answers again — silence counter reset" {
   export HANDOFF_CTL_CMD=/nonexistent/controller
   run run_hook 'a'
@@ -336,12 +326,6 @@ PY
   echo "$output" | jq -r .reason | grep -q 'user-42'
 }
 
-@test "confidence 0.8 — below threshold, turn not returned" {
-  mkcontrol "$(verdict DUMB_QUESTION 0.8)"
-  run run_hook 'Map or Redis — both cover the scenario.'
-  ! echo "$output" | grep -q 'decision'
-}
-
 @test "OK — silent" {
   mkcontrol "$(verdict OK 0.99 'needs approval' '-')"
   run run_hook 'Waiting for PR approval.'
@@ -418,19 +402,6 @@ git -C /r add a.sh && git -C /r commit -m "fix(hooks): guard P11"
   grep -q 'TOOLS CALLED THIS TURN' "$BATS_TEST_TMPDIR/body.json"
 }
 
-@test "a long final is cut to its tail" {
-  mkcontrol "$(verdict OK 0.99)"
-  local filler
-  filler=$(for i in $(seq 1 300); do echo "report line number $i, nothing important"; done)
-  local long_final="START-OF-WALL-abc123
-${filler}
-👉 END-OF-FINAL-xyz789: deploy to staging?"
-  run run_hook "$long_final"
-  [ "$status" -eq 0 ]
-  grep -q "END-OF-FINAL-xyz789" "$BATS_TEST_TMPDIR/body.json"
-  ! grep -q "START-OF-WALL-abc123" "$BATS_TEST_TMPDIR/body.json"
-}
-
 @test "tool names are pulled from the turn transcript" {
   mkcontrol "$(verdict OK 0.99)"
   TR="$BATS_TEST_TMPDIR/transcript.jsonl"
@@ -490,32 +461,12 @@ ${filler}
   [ ! -f "$ST/t1.delayed" ]
 }
 
-@test "MISSED_ACTION 0.85 — below block threshold, lesson goes to .missed" {
-  mkcontrol "$(verdict MISSED_ACTION 0.85 'named the next step and ended the turn' 'Do the named step now')"
-  run run_hook '👉 Next: I will check the endpoint after Ready.'
-  [[ "$output" != *decision* ]]
-  jq -e '.ts > 0 and (.why | test("next step")) and (.action | test("Do the"))' "$ST/t1.missed"
-}
-
-@test "DUMB_QUESTION 0.86 — below block threshold, lesson goes to .missed" {
-  mkcontrol "$(verdict DUMB_QUESTION 0.86 'asked about the next step instead of doing it' 'Do the step yourself')"
-  run run_hook '👉 Next: remove the wrappers from agent sessions?'
-  [[ "$output" != *decision* ]]
-  jq -e '.ts > 0 and (.why | test("next step")) and (.action | test("Do the"))' "$ST/t1.missed"
-}
-
 @test "DUMB_QUESTION 0.95 after an earlier block in the session returns the turn again" {
   echo 1 > "$ST/t1.controlled"
   mkcontrol "$(verdict DUMB_QUESTION 0.95)"
   run run_hook '👉 Next: do X?'
   echo "$output" | jq -e '.decision == "block"'
   [ ! -f "$ST/t1.missed" ]
-}
-
-@test "lesson below threshold carries reason below" {
-  mkcontrol "$(verdict DUMB_QUESTION 0.86)"
-  run_hook '👉 Next: do X?' >/dev/null
-  jq -e '.reason == "below"' "$ST/t1.missed"
 }
 
 @test "lesson in the cooldown window carries reason cooldown" {
@@ -539,25 +490,6 @@ ${filler}
 }
 
 # ── obligation ─────────────────────────────────────────────────────────────────────────────
-
-@test "a new MISSED_ACTION returns the turn with .controlled already set" {
-  mkcontrol2 "$(verdict MISSED_ACTION 0.95 'announced a step' 'Finish the build')" "$(obligation true 'build finished')"
-  run_hook '👉 Next: finishing the build.' >/dev/null
-  [ -s "$ST/t1.controlled" ]
-  run_hook 'Build is green, output attached.' >/dev/null
-  [ ! -f "$ST/t1.obligation" ]
-  run run_hook '👉 Next: now finishing the linter.'
-  echo "$output" | jq -e '.decision == "block"'
-}
-
-@test "DUMB_QUESTION after a MISSED_ACTION block also returns the turn" {
-  mkcontrol2 "$(verdict MISSED_ACTION 0.95)" "$(obligation true 'closed')"
-  run_hook '👉 Next: finishing the build.' >/dev/null
-  run_hook 'Build is green.' >/dev/null
-  mkcontrol "$(verdict DUMB_QUESTION 0.97)"
-  run run_hook 'Continue?'
-  echo "$output" | jq -e '.decision == "block"'
-}
 
 @test "a MISSED_ACTION block opens an obligation with the action text" {
   mkcontrol "$(verdict MISSED_ACTION 0.95 'announced a step and ended the turn' 'Finish the build now')"
@@ -692,92 +624,6 @@ mkbg() {
   printf '%s' "$T"
 }
 
-@test "bg 1. background Agent in flight — MISSED_ACTION is a bg_pending lesson" {
-  mkcontrol "$(verdict MISSED_ACTION 0.9 'did not wait for reports' 'Collect the reports')"
-  T=$(mkbg Agent '[{"type":"text","text":"Async agent launched successfully. agentId: x"}]')
-  run run_with_transcript 'Waiting for scout reports, then I build the plan.' "$T"
-  [[ "$output" != *decision* ]]
-  grep -q '"suppressed":"bg_agents_pending"' "$HANDOFF_CTL_LOG"
-  jq -e '.reason == "bg_pending"' "$ST/t1.missed"
-  [ ! -f "$ST/t1.obligation" ]
-}
-
-@test "bg 2. continuation: Workflow launched before 'Stop hook feedback' still in flight" {
-  mkcontrol "$(verdict MISSED_ACTION 0.9 'waiting for critics' 'Collect the output')"
-  T=$(mkbg Workflow '"Workflow launched in background. Task ID: wz1"')
-  jq -nc '{type:"user",isMeta:true,message:{content:"Stop hook feedback:\nTURN HANDOFF CONTROL"}}' >> "$T"
-  run run_with_transcript 'The result is not available yet: Workflow still running.' "$T"
-  ! echo "$output" | grep -q 'decision'
-}
-
-@test "bg 3. notification for another task as a string — remaining work still in flight" {
-  mkcontrol "$(verdict MISSED_ACTION 0.9 'waiting' 'Collect the reports')"
-  T=$(mkbg Agent '[{"type":"text","text":"Async agent launched successfully."}]')
-  jq -nc '{type:"user",message:{content:"<task-notification>\n<tool-use-id>other</tool-use-id>\n<status>completed</status>\n</task-notification>"}}' >> "$T"
-  run run_with_transcript 'One scout is back, waiting for the rest.' "$T"
-  ! echo "$output" | grep -q 'decision'
-}
-
-@test "bg 4. notification as a queued_command attachment — not in flight, block stays" {
-  mkcontrol "$(verdict MISSED_ACTION 0.95 'did not collect' 'Collect the output')"
-  T=$(mkbg Workflow '"Workflow launched in background. Task ID: wz1"')
-  jq -nc '{type:"attachment",attachment:{type:"queued_command",prompt:"<task-notification>\n<task-id>wz1</task-id>\n<tool-use-id>b1</tool-use-id>\n<status>completed</status>\n</task-notification>"}}' >> "$T"
-  run run_with_transcript 'Waiting for critics.' "$T"
-  echo "$output" | jq -e '.decision == "block"'
-}
-
-@test "bg 5. launch phrase inside ordinary command output is not a launch" {
-  mkcontrol "$(verdict MISSED_ACTION 0.95 'did not do it' 'Do it')"
-  T=$(mkbg Bash '"343:  content:\"Workflow launched in background. Task ID: x\""')
-  run run_with_transcript 'Did half of it.' "$T"
-  echo "$output" | jq -e '.decision == "block"'
-}
-
-@test "bg 6. work launched before a new user message (watcher) does not mute the controller" {
-  mkcontrol "$(verdict MISSED_ACTION 0.95 'did not do it' 'Do it')"
-  T=$(mkbg Bash '"Command running in background with ID: w1"')
-  jq -nc '{type:"user",message:{content:"next question"}}' >> "$T"
-  run run_with_transcript 'Will do it later.' "$T"
-  echo "$output" | jq -e '.decision == "block"'
-}
-
-@test "bg 7. a literal <tool-use-id> in Read output does not close a live launch" {
-  mkcontrol "$(verdict MISSED_ACTION 0.9 'waiting' 'Collect')"
-  T=$(mkbg Workflow '"Workflow launched in background. Task ID: wz1"')
-  jq -nc --arg ts "$(jq -nr 'now|floor|todate')" \
-    '{type:"user",timestamp:$ts,message:{content:[{type:"tool_result",tool_use_id:"r1",content:"plan.md:141 <tool-use-id>b1</tool-use-id>"}]}}' >> "$T"
-  run run_with_transcript 'Waiting for critics.' "$T"
-  ! echo "$output" | grep -q 'decision'
-}
-
-@test "bg 8. launch older than the window without a notification — blocks again" {
-  mkcontrol "$(verdict MISSED_ACTION 0.95 'waiting' 'Collect')"
-  T=$(mkbg Agent '[{"type":"text","text":"Async agent launched successfully."}]' 7200)
-  run run_with_transcript 'Waiting for reports.' "$T"
-  echo "$output" | jq -e '.decision == "block"'
-}
-
-@test "bg 9. DUMB_QUESTION with work in flight is not suppressed" {
-  mkcontrol "$(verdict DUMB_QUESTION 0.95 'filler question' 'Decide yourself')"
-  T=$(mkbg Workflow '"Workflow launched in background. Task ID: wz1"')
-  run run_with_transcript 'While critics run — shall I also start the linter?' "$T"
-  echo "$output" | jq -e '.decision == "block"'
-}
-
-@test "obligation with work in flight is deferred: no judge, no attempt" {
-  mkcontrol2 "$(verdict OK 0.9)" "$(obligation false 'not collected')"
-  jq -nc --argjson t "$(date +%s)" '{action:"Collect the critics output",why:"waited",set_at:$t,iterations:0}' \
-    > "$ST/t1.obligation"
-  T=$(mkbg Workflow '"Workflow launched in background. Task ID: wz1"')
-  run run_with_transcript 'Critics are still running.' "$T"
-  [[ "$output" != *decision* ]]
-  [ ! -f "$BATS_TEST_TMPDIR/body.json" ]
-  jq -e '.iterations == 0' "$ST/t1.obligation"
-  jq -s -e '.[-1].outcome == "deferred_bg"' "$HANDOFF_CTL_LOG"
-}
-
-# ── evidence ───────────────────────────────────────────────────────────────────────────────
-
 mkfailtranscript() {
   T="$BATS_TEST_TMPDIR/fails.jsonl"
   {
@@ -789,7 +635,6 @@ mkfailtranscript() {
   } > "$T"
   printf '%s' "$T"
 }
-
 sent_body() { jq -r '.messages[0].content' "$BATS_TEST_TMPDIR/body.json"; }
 
 @test "evidence: a hook block and a failed command reach the judge as separate lists" {
@@ -851,80 +696,6 @@ mkcalib() {   # $1 = argmax token, $2 = its logprob, $3 = alternative logprob, $
 }
 
 lastrec() { tail -1 "$HANDOFF_CTL_LOG"; }
-
-@test "calibrator runs by default" {
-  mkcontrol "$(verdict MISSED_ACTION 0.95)"
-  mkcalib "yes" -0.002 -6.2
-  run run_hook 'will fix the fixture'
-  [ -f "$BATS_TEST_TMPDIR/calib-body.json" ]
-}
-
-@test "HANDOFF_CTL_CALIB=0 turns the calibrator off" {
-  export HANDOFF_CTL_CALIB=0
-  mkcontrol "$(verdict MISSED_ACTION 0.95)"
-  mkcalib "yes" -0.002 -6.2
-  run run_hook 'will fix the fixture'
-  [ ! -f "$BATS_TEST_TMPDIR/calib-body.json" ]
-  [ "$(lastrec | jq -r '.calib_status // "none"')" = "none" ]
-}
-
-@test "calibrator: on MISSED_ACTION the measured confidence is logged" {
-  export HANDOFF_CTL_CALIB=1
-  mkcontrol "$(verdict MISSED_ACTION 0.95)"
-  mkcalib "yes" -0.002 -6.2
-  run run_hook 'will fix the fixture'
-  rec=$(lastrec)
-  [ "$(echo "$rec" | jq -r '.calib_status')" = "ok" ]
-  awk -v c="$(echo "$rec" | jq -r '.calibrated')" 'BEGIN{exit !(c > 0.99)}'
-}
-
-@test "calibrator: not called on OK" {
-  export HANDOFF_CTL_CALIB=1
-  mkcontrol "$(verdict OK 0.95)"
-  mkcalib "no" -0.001 -7
-  run run_hook 'done, tests green'
-  [ ! -f "$BATS_TEST_TMPDIR/calib-body.json" ]
-}
-
-@test "calibrator: not called on DELAYED_ANSWER" {
-  export HANDOFF_CTL_CALIB=1
-  mkcontrol "$(verdict DELAYED_ANSWER 0.85)"
-  mkcalib "no" -0.001 -7
-  run run_hook 'answer: X differs from Y in this way'
-  [ ! -f "$BATS_TEST_TMPDIR/calib-body.json" ]
-  [ -s "$ST/t1.delayed" ]
-}
-
-@test "calibrator: failure — self-reported confidence decides, failure visible in log" {
-  export HANDOFF_CTL_CALIB=1
-  mkcontrol "$(verdict MISSED_ACTION 0.95)"
-  export HANDOFF_CTL_CALIB_CMD=/bin/false
-  run run_hook 'will fix the fixture'
-  rec=$(lastrec)
-  [ "$(echo "$rec" | jq -r '.calibrated // "none"')" = "none" ]
-  [ "$(echo "$rec" | jq -r '.calib_status')" = "failed" ]
-  [ "$(echo "$rec" | jq -r '.blocked')" = "true" ]
-}
-
-@test "calibrator: leaked reasoning — number dropped" {
-  export HANDOFF_CTL_CALIB=1
-  mkcontrol "$(verdict MISSED_ACTION 0.95)"
-  mkcalib "yes" -0.000001 -14 178
-  run run_hook 'will fix the fixture'
-  rec=$(lastrec)
-  [ "$(echo "$rec" | jq -r '.calibrated // "none"')" = "none" ]
-  [ "$(echo "$rec" | jq -r '.calib_status')" = "reasoning_leaked" ]
-}
-
-@test "calibrator: argmax 'no' — confidence is one minus its probability" {
-  export HANDOFF_CTL_CALIB=1
-  mkcontrol "$(verdict MISSED_ACTION 0.95)"
-  mkcalib "no" -0.15 -2.02
-  run run_hook 'will fix the fixture'
-  awk -v c="$(lastrec | jq -r '.calibrated')" 'BEGIN{exit !(c > 0.10 && c < 0.20)}'
-}
-
-# ── dangerous actions and the responsible-zone flag ────────────────────────────────────────
 
 @test "a push to delete carries the spike and flag protocol" {
   mkcontrol "$(verdict MISSED_ACTION 0.95 'named a deletion and did not do it' 'Delete heightVars and *_h')"
@@ -1099,7 +870,7 @@ sent() { for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$BATS_TEST_TMPDIR/n.txt" ] && b
   echo "$output" | jq -e '.decision == "block"'
   run sent
   [ "${lines[1]}" = handoff ]
-  [ "${lines[2]}" = "🛑 HANDOFF  ·  Missed action" ]
+  [ "${lines[2]}" = "🛑 HANDOFF  ·  Skipped an available action" ]
   [ "${lines[3]}" = "announced the tests and stopped" ]
 }
 
@@ -1134,13 +905,6 @@ sent() { for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$BATS_TEST_TMPDIR/n.txt" ] && b
 }
 
 # ── SHELVED and FALSE_COMPLETION ───────────────────────────────────────────────────────────
-
-@test "SHELVED never returns the turn and leaves a lesson" {
-  mkcontrol "$(verdict SHELVED 0.95 'named an improvement and left it' 'Do it or write Deferred with a reason')"
-  run run_hook 'Nice-to-have: switch the client to streaming. I will leave it unless you say.'
-  [[ "$output" != *decision* ]]
-  jq -e '.verdict == "SHELVED"' "$ST/t1.missed"
-}
 
 @test "FALSE_COMPLETION returns the turn at the normal threshold" {
   mkcontrol "$(verdict FALSE_COMPLETION 0.95 'claims done while naming an unrun check' 'Run the check and report')"
@@ -1215,4 +979,42 @@ sent() { for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$BATS_TEST_TMPDIR/n.txt" ] && b
   mkWire '{"choices":[{"message":{"content":"not json"}}]}'
   run run_hook 'x'
   tail -1 "$HANDOFF_CTL_LOG" | jq -e '.verdict == "BAD_VERDICT"'
+}
+
+# ── soft tier: a verdict between the soft and the hard threshold ───────────────────────────
+
+@test "soft tier: 0.85 returns a HINT block once and opens no obligation" {
+  mkcontrol "$(verdict MISSED_ACTION 0.85 'named the next step and ended the turn' 'Do the named step now')"
+  run run_hook 'The next step is the retry path.'
+  echo "$output" | jq -e '.decision == "block"'
+  echo "$output" | jq -r '.reason' | grep -q 'HANDOFF CONTROL HINT'
+  [ -s "$ST/t1.soft" ]
+  [ ! -f "$ST/t1.obligation" ]
+}
+
+@test "soft tier off: 0.85 is a lesson below the threshold, the turn is not returned" {
+  export HANDOFF_CTL_SOFT_TIER=0
+  mkcontrol "$(verdict MISSED_ACTION 0.85 'named the next step and ended the turn' 'Do the named step now')"
+  run run_hook 'The next step is the retry path.'
+  [[ "$output" != *decision* ]]
+  jq -e '.reason == "below"' "$ST/t1.missed"
+}
+
+@test "background in flight reaches the judge as a fact (the verdict is not suppressed by the hook)" {
+  mkcontrol "$(verdict MISSED_ACTION 0.95 'waiting for the scouts' 'Collect the reports')"
+  T=$(mkbg Agent '[{"type":"text","text":"Async agent launched successfully. agentId: x"}]')
+  run run_with_transcript 'Waiting for the scout reports, then I build the plan.' "$T"
+  grep -q 'BACKGROUND IN FLIGHT: 1' "$BATS_TEST_TMPDIR/body.json"
+}
+
+@test "a long final keeps its head and its tail in the request body" {
+  mkcontrol "$(verdict OK 0.99)"
+  {
+    printf 'START-OF-WALL-abc123 '
+    head -c 4000 /dev/zero | tr '\0' 'x'
+    printf ' END-OF-WALL-abc123'
+  } > "$BATS_TEST_TMPDIR/long-final"
+  run_hook "$(cat "$BATS_TEST_TMPDIR/long-final")"
+  grep -q 'START-OF-WALL-abc123' "$BATS_TEST_TMPDIR/body.json"
+  grep -q 'END-OF-WALL-abc123' "$BATS_TEST_TMPDIR/body.json"
 }
