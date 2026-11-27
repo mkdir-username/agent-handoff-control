@@ -14,7 +14,14 @@ flaw_flagged() {
   printf '%s' "${1:-}" | perl -CSD -Mutf8 -0777 -ne '
     s/\s+/ /g;
     my $re = qr{
-        (?<!\p{L})not\s(?:what\s(?:i|we)\s(?:asked|meant)|like\s(?:that|this)|the\sright\sway)
+        (?<!\p{L})не\s(?:так|надо|делай|пиши|пишешь|думай|трогай|нужно)(?!\p{L})
+      | переделай | поправь | неправильно
+      | (?<!\p{L})опять(?!\p{L})
+      | я\sже\s(?:говорил|писал|просил)
+      | протупил | туп(?:ишь|ите) | не\sсправил | косяк
+      | ты\s(?:вообще\s)?уверен | (?<!\p{L})уверен[аы]?
+      | нафиг | зачем\sты | почему\sты\sне
+      | (?<!\p{L})not\s(?:what\s(?:i|we)\s(?:asked|meant)|like\s(?:that|this)|the\sright\sway)
       | \bredo\b | \brework\b | \bfix\s+(?:it|that|this)\b | \bincorrect\b | \bwrong\b
       | /fail\b
       | (?<!\p{L})again(?!\p{L})

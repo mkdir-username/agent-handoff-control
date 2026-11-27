@@ -309,7 +309,8 @@ if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
                    or .value.origin.kind == "channel" or .value.origin.kind == "peer"
                    or (.value.message.content
                        | if type == "string" then . else ([.[]? | .text? // empty] | join("")) end
-                       | sub("^\\s+"; "") | startswith("Stop hook feedback") and contains("HANDOFF CONTROL")))
+                       | sub("^\\s+"; "") | startswith("Stop hook feedback")
+                           and (contains("HANDOFF CONTROL") or contains("КОНТРОЛЬ СДАЧИ ХОДА"))))
           | .key ] | last // 0 ) as $i
     | $m[$i:] | .. | objects | select(.type=="tool_use") | .name' "$TRANSCRIPT" 2>/dev/null \
         | sort -u | paste -sd, - )
@@ -339,7 +340,7 @@ if source "$HOOK_DIR/lib/flaw-recognition.sh" 2>/dev/null; then
   FLAW_FIX=$(infra_fixation "$TURN")
   # The lesson decision is shown by the agent as a line in the final: that line clears the marker and
   # the obligation checks the same line on the next Stop, without relying on the judge's guess.
-  LESSON_LINE=$(printf '%s' "$LAST_TEXT" | command grep -E '^[[:space:]]*Lesson:' | tail -1 || true)
+  LESSON_LINE=$(printf '%s' "$LAST_TEXT" | command grep -E '^[[:space:]]*(Lesson|[Уу]рок):' | tail -1 || true)
   FLAW_QUOTE=$(flaw_state "$DD_STATE_DIR" "$SESSION_ID" "$USER_PROMPT" "$FLAW_FIX" "$LESSON_LINE") || FLAW_QUOTE=""
 fi
 FLAW_LINES=""
@@ -376,7 +377,7 @@ if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
     | if $i == null then "" else
         ($m[$i] | text | sub("^\\s+"; "")) as $bt
         | if ($m[$i].isMeta // false) != true or ($bt | startswith("Stop hook feedback") | not) then ""
-          elif ($bt | contains("HANDOFF CONTROL") | not)
+          elif (($bt | contains("HANDOFF CONTROL") or ($bt | contains("КОНТРОЛЬ СДАЧИ ХОДА"))) | not)
           then [ $m[:$i][] | select(.type=="assistant") | atext | select(. != "") ] | last // ""
                | if . == "" then "" else "other\n" + .[-1500:] end
           else

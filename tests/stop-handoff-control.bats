@@ -1050,3 +1050,11 @@ OV
   run run_hook 'Prepared the branch.'
   grep -q 'Bearer sk-from-file' "$BATS_TEST_TMPDIR/curl.args"
 }
+
+@test "lesson: a Russian complaint and an «Урок:» line reach the judge like their English twins" {
+  mkcontrol "$(verdict MISSED_ACTION 0.9 'user pointed at a flaw' 'Capture the lesson')"
+  printf '%s' 'ты опять наступил на те же грабли, так нельзя' > "$HANDOFF_CTL_HOME/prompts/t1.last-prompt"
+  run_hook 'Поправил. Урок: не нужен — тест держит в tests/x.bats'
+  grep -q 'LESSON CAPTURE' "$BATS_TEST_TMPDIR/body.json"
+  grep -q 'Урок: не нужен' "$BATS_TEST_TMPDIR/body.json"
+}
