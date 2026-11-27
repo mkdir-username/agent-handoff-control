@@ -1,4 +1,6 @@
+import { judge } from './judge.js'
 import { appendVerdict, DEFAULT_HOME } from './log.js'
+import { loadRubric } from './rubric.js'
 import { turnFacts } from './turn.js'
 
 export const name = 'handoff-control'
@@ -20,21 +22,71 @@ export function normalizeConfig(raw = {}) {
   }
 }
 
+export async function judgeTurn({ ctx, config, agent, facts, signal }) {
+  let rubric
+  try {
+    rubric = await loadRubric(config.rubricPath)
+  } catch (error) {
+    ctx.logger.error(`handoff-control: rubric unreadable: ${String(error?.message ?? error)}`)
+    config.mode = 'off'
+    return undefined
+  }
+  const route = config.provider && config.model ? { provider: config.provider, model: config.model } : facts.route
+  if (!route) throw new Error('handoff-control: no route')
+  const messages = agent.session.deriveMessages()
+  return judge({ llm: ctx.llm, route, rubric, facts, messages, signal, timeoutMs: config.timeoutMs })
+}
+
 export function apply(ctx, raw = {}) {
   const config = normalizeConfig(raw)
   if (config.mode === 'off') return
   ctx.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
-    if (signal.aborted) return
+    if (config.mode === 'off' || signal.aborted) return
     const facts = turnFacts(agent)
     if (!facts.final || (config.skipSubagents && facts.isSubagent)) return
-    await appendVerdict(config.home, {
+    const base = {
       event: 'stop',
-      mode: config.mode,
       session: facts.sessionId,
       turn,
       final: facts.final.slice(0, 4000),
       provider: facts.route?.provider ?? '',
       model: facts.route?.model ?? '',
-    })
+    }
+    if (config.mode === 'advise') {
+      // Замер не имеет права задерживать ход: суд идёт detached, вердикт теряется на abort — это цена advise.
+      judgeTurn({ ctx, config, agent, facts, signal })
+        .then((verdict) => verdict && appendVerdict(config.home, {
+          ...base,
+          mode: 'advise',
+          decision: verdict.decision,
+          reason: verdict.reason,
+          kind: verdict.kind,
+        }))
+        .catch((error) => appendVerdict(config.home, {
+          ...base,
+          mode: 'advise',
+          decision: 'error',
+          error: String(error?.message ?? error),
+        }))
+      return
+    }
+    try {
+      const verdict = await judgeTurn({ ctx, config, agent, facts, signal })
+      if (!verdict) return
+      await appendVerdict(config.home, {
+        ...base,
+        mode: 'enforce',
+        decision: verdict.decision,
+        reason: verdict.reason,
+        kind: verdict.kind,
+      })
+    } catch (error) {
+      await appendVerdict(config.home, {
+        ...base,
+        mode: 'enforce',
+        decision: 'error',
+        error: String(error?.message ?? error),
+      })
+    }
   })
 }

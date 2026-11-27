@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
-import { fakeCtx, waitForLine } from './helpers.mjs'
+import { fakeCtx, streamOf, waitForLine } from './helpers.mjs'
 
 test('mode off registers nothing', () => {
   const ctx = fakeCtx()
@@ -32,7 +32,7 @@ test('subagent turn is not judged', async () => {
 
 test('advise records the final and the route of a real turn', async () => {
   const home = await mkdtemp(join(tmpdir(), 'hc-'))
-  const ctx = fakeCtx()
+  const ctx = fakeCtx({ llm: { stream: () => streamOf('{"decision":"ok"}') } })
   apply(ctx, { mode: 'advise', home })
   const handler = ctx.listeners.get('agent/turn-stopping')
   assert.equal(typeof handler, 'function')
