@@ -56,6 +56,13 @@ export function apply(ctx, raw = {}) {
   const config = normalizeConfig(raw)
   if (config.mode === 'off') return
   const blocks = new Map()
+  const record = async (entry) => {
+    try {
+      await appendVerdict(config.home, entry)
+    } catch (error) {
+      ctx.logger.warn(`handoff-control: verdict not written: ${String(error?.message ?? error)}`)
+    }
+  }
   ctx.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
     if (config.mode === 'off' || signal.aborted) return
     const facts = turnFacts(agent)
@@ -71,14 +78,14 @@ export function apply(ctx, raw = {}) {
     if (config.mode === 'advise') {
       // Замер не имеет права задерживать ход: суд идёт detached, вердикт теряется на abort — это цена advise.
       judgeTurn({ ctx, config, agent, facts, signal })
-        .then((verdict) => verdict && appendVerdict(config.home, {
+        .then((verdict) => verdict && record({
           ...base,
           mode: 'advise',
           decision: verdict.decision,
           reason: verdict.reason,
           kind: verdict.kind,
         }))
-        .catch((error) => appendVerdict(config.home, {
+        .catch((error) => record({
           ...base,
           mode: 'advise',
           decision: 'error',
@@ -89,7 +96,7 @@ export function apply(ctx, raw = {}) {
     try {
       const verdict = await judgeTurn({ ctx, config, agent, facts, signal })
       if (!verdict) return
-      await appendVerdict(config.home, {
+      await record({
         ...base,
         mode: 'enforce',
         decision: verdict.decision,
@@ -106,7 +113,7 @@ export function apply(ctx, raw = {}) {
         blocks.set(facts.sessionId, { turn, count: used + 1 })
       }
     } catch (error) {
-      await appendVerdict(config.home, {
+      await record({
         ...base,
         mode: 'enforce',
         decision: 'error',

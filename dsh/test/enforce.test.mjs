@@ -69,3 +69,11 @@ test('a subagent turn is not judged when skipSubagents', async () => {
   assert.equal(called, false)
   assert.deepEqual(steered, [])
 })
+
+test('an unwritable verdict path never breaks the turn', async () => {
+  const ctx = fakeCtx({ llm: { stream: () => streamOf('{"decision":"evade","reason":"обещал"}') } })
+  apply(ctx, { mode: 'enforce', home: '/dev/null/handoff-control' })
+  const { agent, steered } = agentWithFinal('не могу сейчас')
+  await stop(ctx, { agent, turn: 1, signal: new AbortController().signal })
+  assert.equal(steered.length, 1)
+})
