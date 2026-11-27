@@ -1,0 +1,5 @@
+- insert:
+    - id: handoff-control
+      name: '@mkdir-username/dsh-handoff-control'
+      config:
+        mode: off

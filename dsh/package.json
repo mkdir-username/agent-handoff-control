@@ -1,0 +1,22 @@
+{
+  "name": "@mkdir-username/dsh-handoff-control",
+  "version": "0.1.0",
+  "description": "Turn-handoff controller for DeepSeek Harness: judges the final answer and steers the agent back to work",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "rubrics",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
