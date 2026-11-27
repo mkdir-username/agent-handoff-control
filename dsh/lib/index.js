@@ -29,6 +29,7 @@ export function normalizeConfig(raw = {}) {
     timeoutMs,
     skipSubagents: raw.skipSubagents !== false,
     rubricPath: raw.rubricPath ?? '',
+    rubric: String(raw.rubric ?? ''),
     provider: raw.provider ?? '',
     model: raw.model ?? '',
     home: raw.home ?? DEFAULT_HOME,
@@ -45,6 +46,7 @@ export async function judgeTurn({ ctx, config, agent, facts, signal }) {
     return undefined
   }
   const route = config.provider && config.model ? { provider: config.provider, model: config.model } : facts.route
+  if (config.rubric) rubric = `${rubric}\n\n## Additional rules\n\n${config.rubric}`
   if (!route) throw new Error('handoff-control: no route')
   const messages = agent.session.deriveMessages()
   return judge({ llm: ctx.llm, route, rubric, facts, messages, signal, timeoutMs: config.timeoutMs })
