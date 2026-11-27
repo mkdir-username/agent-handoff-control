@@ -35,5 +35,8 @@
     "url": "git+https://github.com/mkdir-username/agent-handoff-control.git",
     "directory": "dsh"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "types": "lib/index.d.ts"
 }
