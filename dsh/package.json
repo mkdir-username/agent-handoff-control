@@ -1,6 +1,6 @@
 {
   "name": "@mkdir-username/dsh-handoff-control",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn-handoff controller for DeepSeek Harness: judges the final answer and steers the agent back to work",
   "license": "MIT",
   "keywords": [
