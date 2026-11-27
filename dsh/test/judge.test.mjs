@@ -1,0 +1,56 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { judge } from '../lib/judge.js'
+
+function fakeLlm(chunks, { hang = false } = {}) {
+  return {
+    stream: () => (async function* () {
+      if (hang) { await new Promise(() => {}); return }
+      for (const chunk of chunks) yield chunk
+    })(),
+  }
+}
+
+const route = { provider: 'p', model: 'm' }
+const facts = { final: 'не могу сейчас', sessionId: 's1' }
+const messages = [{ role: 'user', content: [{ type: 'text', text: 'почини' }] }]
+
+test('returns the parsed verdict of a streamed answer', async () => {
+  const llm = fakeLlm([
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'text-delta', index: 0, text: '{"decision":"evade","reason":"обещал"}' },
+    { type: 'block-end', index: 0, block: { type: 'text', text: '{"decision":"evade","reason":"обещал"}' } },
+    { type: 'finish', reason: { kind: 'stop' } },
+  ])
+  const verdict = await judge({ llm, route, rubric: 'R', facts, messages, signal: new AbortController().signal, timeoutMs: 1000 })
+  assert.equal(verdict.decision, 'evade')
+  assert.equal(verdict.reason, 'обещал')
+})
+
+test('timeout fails open with a named error', async () => {
+  const llm = fakeLlm([], { hang: true })
+  await assert.rejects(
+    judge({ llm, route, rubric: 'R', facts, messages, signal: new AbortController().signal, timeoutMs: 20 }),
+    /judge timed out/,
+  )
+})
+
+test('aborted turn fails open', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(
+    judge({ llm: fakeLlm([], { hang: true }), route, rubric: 'R', facts, messages, signal: controller.signal, timeoutMs: 1000 }),
+    /judge aborted/,
+  )
+})
+
+test('a non-stop finish is an error, not a verdict', async () => {
+  const llm = fakeLlm([
+    { type: 'text-delta', index: 0, text: '{"decision":"ok"}' },
+    { type: 'finish', reason: { kind: 'length' } },
+  ])
+  await assert.rejects(
+    judge({ llm, route, rubric: 'R', facts, messages, signal: new AbortController().signal, timeoutMs: 1000 }),
+    /judge ended with length/,
+  )
+})
