@@ -14,7 +14,20 @@
 # including the restart_session hint: the user asked for a turn without a push.
 set -uo pipefail
 
-HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The profile mounts this adapter as a symlink under ~/.claude/hooks, so the dirname of the invoked
+# path is the Claude hooks dir rather than the controller home: the core hook is resolved through the
+# link. Without that, $HOOK_DIR/stop-handoff-control.sh is missing and the call dies before the judge
+# — silently, because fail-open writes no log of its own (2026-11-28: five hours of unaudited turns).
+_self="${BASH_SOURCE[0]}"
+while [ -L "$_self" ]; do
+  _link="$(readlink "$_self")"
+  case "$_link" in
+    /*) _self="$_link" ;;
+    *) _self="$(dirname "$_self")/$_link" ;;
+  esac
+done
+HOOK_DIR="$(cd "$(dirname "$_self")/.." && pwd)"
+unset _self _link
 HANDOFF_CTL_HOME="${HANDOFF_CTL_HOME:-$HOME/.claude/handoff-control}"
 
 # shellcheck source=../lib/stop-optout.sh

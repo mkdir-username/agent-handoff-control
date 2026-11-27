@@ -118,3 +118,21 @@ fire() { printf '%s' '{"session_id":"session-abc"}' | bash "$ADAPTER"; }
   [ -z "$output" ]
   [ ! -f "$BATS_TEST_TMPDIR/payload.json" ]
 }
+
+@test "the mounted symlink finds the core hook next to the real adapter, not next to the link" {
+  # The profile mounts the adapter through ~/.claude/hooks/stop-handoff-control-dsh.sh: dirname of
+  # that path is the Claude hooks dir, not the controller home, so $HOOK_DIR/stop-handoff-control.sh
+  # must be resolved through the link — otherwise the whole call dies before the judge, silently.
+  journal 'Done.'
+  local home="$BATS_TEST_TMPDIR/ctlhome" link="$BATS_TEST_TMPDIR/link"
+  mkdir -p "$home/hooks/adapters" "$link"
+  cp "$ADAPTER" "$home/hooks/adapters/stop-handoff-control-dsh.sh"
+  cp -r "$REPO/hooks/lib" "$home/hooks/lib"
+  printf '#!/bin/sh\ncat > "%s/linked-payload.json"\nprintf "{}\\n"\n' "$BATS_TEST_TMPDIR" \
+    > "$home/hooks/stop-handoff-control.sh"
+  chmod +x "$home/hooks/stop-handoff-control.sh"
+  ln -s "$home/hooks/adapters/stop-handoff-control-dsh.sh" "$link/stop-handoff-control-dsh.sh"
+  run bash "$link/stop-handoff-control-dsh.sh" <<< '{"session_id":"session-abc"}'
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/linked-payload.json" ]
+}
