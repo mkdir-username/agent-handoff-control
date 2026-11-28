@@ -43,10 +43,14 @@ dispatch() {  # <reason>
     "$1" "${SID:-}" >>"$DISPATCH_LOG" 2>/dev/null || true
 }
 
-INPUT=$(cat) || { dispatch no-input; exit 0; }
-SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null) || { dispatch no-jq; exit 0; }
-[ -n "$SID" ] || { dispatch no-session-id; exit 0; }
-case "$SID" in *[!A-Za-z0-9-]*) dispatch bad-session-id; exit 0 ;; esac
+# A judged turn used to leave no trace at all: the log told only about the exits, so silence read the
+# same whether the controller ran or was never called.
+note() {  # <what happened>
+  mkdir -p "$(dirname "$DISPATCH_LOG")" 2>/dev/null
+  printf '%s %s %s sid=%s\n' "$(date +%Y-%m-%dT%H:%M:%S)" stop-handoff-control-dsh \
+    "$1" "${SID:-}" >>"$DISPATCH_LOG" 2>/dev/null || true
+}
+
 SESSIONS="${HANDOFF_DSH_SESSIONS:-${DSH_HOME:-$HOME/.dsh}/sessions}"
 ENV_FILE="${HANDOFF_CTL_ENV_FILE:-$HANDOFF_CTL_HOME/env}"
 SETTLE="${HANDOFF_DSH_SETTLE:-0.6}"
@@ -66,6 +70,14 @@ fi
 # The core hook is chosen after the env file: the same file that carries the judge key also picks the
 # hook (HANDOFF_CTL_HOOK), so a machine can keep its tuned hook while the package ships its default.
 HOOK="${HANDOFF_CTL_HOOK:-$HOOK_DIR/stop-handoff-control.sh}"
+
+# The canary asks the adapter which hook it resolved; the answer must not depend on a payload.
+if [ "${1:-}" = "--print-hook" ]; then printf '%s\n' "$HOOK"; exit 0; fi
+
+INPUT=$(cat) || { dispatch no-input; exit 0; }
+SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null) || { dispatch no-jq; exit 0; }
+[ -n "$SID" ] || { dispatch no-session-id; exit 0; }
+case "$SID" in *[!A-Za-z0-9-]*) dispatch bad-session-id; exit 0 ;; esac
 
 SESSION_FILE="${HANDOFF_DSH_SESSION_FILE:-}"
 if [ -z "$SESSION_FILE" ]; then
@@ -305,6 +317,7 @@ CLEAN=$(printf '%s' "$OUT" | jq -c '
   | .reason = ($r | gsub("\u001b\\]8;;[^\u001b]*\u001b\\\\"; "")
                    | gsub("\u001b\\[[0-9;]*m"; ""))' 2>/dev/null)
 [ -n "$CLEAN" ] || CLEAN="$OUT"
+note "judged ${#CLEAN}b"
 
 # A restart of its own: an edit that takes effect only from the next TUI start (a vendor patch, a
 # profile line, a plugin) requires a restart_session call. Without it the turn is "handed over" with a

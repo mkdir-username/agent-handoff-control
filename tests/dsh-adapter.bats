@@ -127,6 +127,21 @@ fire() { printf '%s' '{"session_id":"session-abc"}' | bash "$ADAPTER"; }
   [ ! -f "$BATS_TEST_TMPDIR/ambient-payload.json" ]
 }
 
+@test "--print-hook names the hook the env file picked, without a payload" {
+  printf 'HANDOFF_CTL_HOOK=%s\n' "$BATS_TEST_TMPDIR/hook" > "$HANDOFF_CTL_HOME/env"
+  chmod 600 "$HANDOFF_CTL_HOME/env"
+  run bash "$ADAPTER" --print-hook
+  [ "$status" -eq 0 ]
+  [ "$output" = "$BATS_TEST_TMPDIR/hook" ]
+}
+
+@test "a judged turn leaves a line, so a success is not confused with silence" {
+  journal 'Done.'
+  stub '{"decision":"block","reason":"no"}'
+  run fire
+  grep -q ' judged ' "$HANDOFF_CTL_HOME/stop-dispatch.log"
+}
+
 @test "no journal — silent fail-open" {
   rm -f "$JOURNAL"
   stub '{"decision":"block","reason":"no"}'
