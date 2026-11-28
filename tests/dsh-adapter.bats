@@ -110,6 +110,23 @@ fire() { printf '%s' '{"session_id":"session-abc"}' | bash "$ADAPTER"; }
   [ "$(cat "$BATS_TEST_TMPDIR/key.txt")" = secret ]
 }
 
+@test "the env file picks the core hook over the package default" {
+  # The local runtime keeps its own tuned hook. The env file is the only place that can say so, and
+  # the hook path was resolved before it was read: the packaged hook won silently (2026-11-28).
+  journal 'Done.'
+  local ambient="$BATS_TEST_TMPDIR/hook-ambient" chosen="$BATS_TEST_TMPDIR/hook-from-env"
+  printf '#!/bin/sh\ncat > "%s/ambient-payload.json"\nprintf "{}\\n"\n' "$BATS_TEST_TMPDIR" > "$ambient"
+  printf '#!/bin/sh\ncat > "%s/envhook-payload.json"\nprintf "{}\\n"\n' "$BATS_TEST_TMPDIR" > "$chosen"
+  chmod +x "$ambient" "$chosen"
+  export HANDOFF_CTL_HOOK="$ambient"
+  printf 'HANDOFF_CTL_HOOK=%s\n' "$chosen" > "$HANDOFF_CTL_HOME/env"
+  chmod 600 "$HANDOFF_CTL_HOME/env"
+  run fire
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/envhook-payload.json" ]
+  [ ! -f "$BATS_TEST_TMPDIR/ambient-payload.json" ]
+}
+
 @test "no journal — silent fail-open" {
   rm -f "$JOURNAL"
   stub '{"decision":"block","reason":"no"}'

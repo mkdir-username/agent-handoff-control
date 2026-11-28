@@ -47,7 +47,6 @@ INPUT=$(cat) || { dispatch no-input; exit 0; }
 SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null) || { dispatch no-jq; exit 0; }
 [ -n "$SID" ] || { dispatch no-session-id; exit 0; }
 case "$SID" in *[!A-Za-z0-9-]*) dispatch bad-session-id; exit 0 ;; esac
-HOOK="${HANDOFF_CTL_HOOK:-$HOOK_DIR/stop-handoff-control.sh}"
 SESSIONS="${HANDOFF_DSH_SESSIONS:-${DSH_HOME:-$HOME/.dsh}/sessions}"
 ENV_FILE="${HANDOFF_CTL_ENV_FILE:-$HANDOFF_CTL_HOME/env}"
 SETTLE="${HANDOFF_DSH_SETTLE:-0.6}"
@@ -63,6 +62,10 @@ if [ -f "$ENV_FILE" ]; then
     esac
   done < "$ENV_FILE"
 fi
+
+# The core hook is chosen after the env file: the same file that carries the judge key also picks the
+# hook (HANDOFF_CTL_HOOK), so a machine can keep its tuned hook while the package ships its default.
+HOOK="${HANDOFF_CTL_HOOK:-$HOOK_DIR/stop-handoff-control.sh}"
 
 SESSION_FILE="${HANDOFF_DSH_SESSION_FILE:-}"
 if [ -z "$SESSION_FILE" ]; then
